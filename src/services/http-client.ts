@@ -42,13 +42,28 @@ export interface HttpClientService {
       timeout?: number;
     }
   ) => Effect.Effect<Response, HttpError>;
+
+  readonly getStream: (
+    url: string,
+    options?: {
+      cache?: any;
+      cacheTtl?: number;
+      cacheEverything?: boolean;
+      timeout?: number;
+    }
+  ) => Effect.Effect<ReadableStream<Uint8Array>, HttpError>;
+
+  readonly processStreamInChunks: <A>(
+    stream: ReadableStream<Uint8Array>,
+    processor: (chunk: Uint8Array) => Effect.Effect<A, Error>
+  ) => Effect.Effect<A[], Error>;
 }
 
 // Create the service tag
 export class HttpClient extends Context.Tag("HttpClient")<
   HttpClient,
   HttpClientService
->() {}
+>() { }
 
 // Implementation using native fetch with Cloudflare features and timeouts
 const makeHttpClientService = (): HttpClientService => ({
@@ -133,6 +148,92 @@ const makeHttpClientService = (): HttpClientService => ({
       })
     );
   },
+
+  getStream: (url: string, options = {}) =>
+    Effect.gen(function* () {
+      const timeout = options.timeout || 30000; // Default 30s timeout
+      const cfOptions: Partial<IncomingRequestCfProperties> = {};
+
+      if (options.cacheTtl) {
+        cfOptions.cacheTtl = options.cacheTtl;
+      }
+
+      if (options.cacheEverything) {
+        cfOptions.cacheEverything = options.cacheEverything;
+      }
+
+      const fetchEffect = Effect.tryPromise({
+        try: () =>
+          fetch(url, {
+            cf: cfOptions,
+            cache: options.cache,
+            signal: AbortSignal.timeout(timeout),
+          }),
+        catch: (error) =>
+          new HttpError({
+            url,
+            message: `Failed to fetch stream '${url}': ${error}`,
+          }),
+      });
+
+      const response = yield* withTimeout(fetchEffect, timeout);
+
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new HttpError({
+            status: response.status,
+            url,
+            message: `HTTP ${response.status}: ${response.statusText}`,
+          })
+        );
+      }
+
+      if (!response.body) {
+        return yield* Effect.fail(
+          new HttpError({
+            url,
+            message: `No response body available for streaming from '${url}'`,
+          })
+        );
+      }
+
+      return response.body;
+    }),
+
+  processStreamInChunks: <A>(
+    stream: ReadableStream<Uint8Array>,
+    processor: (chunk: Uint8Array) => Effect.Effect<A, Error>
+  ): Effect.Effect<A[], Error> =>
+    Effect.gen(function* () {
+      const reader = stream.getReader();
+      const results: A[] = [];
+
+      try {
+        while (true) {
+          const { done, value } = yield* Effect.tryPromise({
+            try: () => reader.read(),
+            catch: (error) => new Error(`Stream read error: ${error}`),
+          });
+
+          if (done) {
+            break;
+          }
+
+          if (value) {
+            const result = yield* processor(value);
+            results.push(result);
+
+            // Small delay to allow garbage collection between chunks
+            yield* Effect.sleep(1);
+          }
+        }
+
+        return results;
+      } finally {
+        // Always release the reader
+        yield* Effect.sync(() => reader.releaseLock());
+      }
+    }),
 });
 
 // Layer for providing the HTTP client service

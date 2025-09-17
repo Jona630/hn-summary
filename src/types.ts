@@ -14,6 +14,9 @@ export type FeedEntry = {
   comments: string;
 };
 
+// RSS Metadata (re-exported from rss-metadata.ts for convenience)
+export type { RSSMetadata } from "./lib/rss-metadata";
+
 // Result types for article processing
 export type ArticleProcessingSuccess = {
   success: true;
@@ -35,3 +38,16 @@ export type ArticleWithEntry = {
   entry: FeedEntry;
   result: ArticleProcessingResult;
 };
+
+// Combined result for rendering with metadata
+export type ArticleWithMetadata = {
+  metadata: RSSMetadata;
+  result: ArticleProcessingResult;
+};
+
+// Loading state types (re-exported from loading-state.ts for convenience)
+export type {
+  LoadingState,
+  LoadingProgress,
+  LoadingStateService
+} from "./services/loading-state";

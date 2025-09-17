@@ -3,14 +3,17 @@ import { EnvironmentServiceLive } from "./services/environment";
 import { HttpClientServiceLive } from "./services/http-client";
 import { KVStorageServiceLive } from "./services/kv-storage";
 import { AIServiceLive } from "./services/ai";
+import { MemoryMonitorServiceLive } from "./services/memory-monitor";
+import { ContentSizeManagerLive } from "./services/content-size-manager";
 import type { CloudflareBindings } from "./services/environment";
 
 // Create the main layer that provides all services
 export const makeMainLayer = (bindings: CloudflareBindings) => {
   const envLayer = EnvironmentServiceLive(bindings);
   const dependentServices = Layer.mergeAll(KVStorageServiceLive, AIServiceLive);
+  const memoryServices = Layer.mergeAll(MemoryMonitorServiceLive, ContentSizeManagerLive);
 
-  return Layer.mergeAll(HttpClientServiceLive).pipe(
+  return Layer.mergeAll(HttpClientServiceLive, memoryServices).pipe(
     Layer.provideMerge(dependentServices.pipe(Layer.provide(envLayer)))
   );
 };

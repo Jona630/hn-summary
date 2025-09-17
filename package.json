@@ -6,7 +6,9 @@
 		"deploy": "wrangler deploy --minify",
 		"cf-typegen": "wrangler types --env-interface CloudflareBindings",
 		"lint": "biome check",
-		"lint:fix": "pnpm lint --write"
+		"lint:fix": "pnpm lint --write",
+		"test": "vitest",
+		"test:run": "vitest run"
 	},
 	"dependencies": {
 		"@effect/platform": "^0.90.6",
@@ -21,6 +23,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.2.2",
 		"@types/node": "^24.3.0",
+		"vitest": "^2.1.9",
 		"wrangler": "^4.33.2"
 	},
 	"license": "MIT"
